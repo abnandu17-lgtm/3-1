@@ -7,27 +7,6 @@ import pandas as pd
 import streamlit as st
 
 
-# FILE PATH
-BASE = Path(__file__).resolve().parent
-CSV = BASE / "data" / "students.csv"
-
-COLS = ["admission_no", "status", "failed_subjects"]
-
-MSG = {
-    "PASS": [
-        "YOU SURVIVED THE SEMESTER 🗿",
-        "Academic weapon detected 🔥",
-        "No backlogs. Main character energy."
-    ],
-    "FAIL": [
-        "BRO GOT COOKED 💀",
-        "Backlog DLC unlocked.",
-        "Your villain origin story begins here.",
-        "Supplementary arc incoming."
-    ],
-}
-
-
 # PAGE SETTINGS
 st.set_page_config(
     page_title="EEE 3-1 RESULTS 2026",
@@ -36,19 +15,26 @@ st.set_page_config(
 )
 
 
-# CSS DESIGN
+# FILE LOCATION
+BASE = Path(__file__).resolve().parent
+
+POSSIBLE_PATHS = [
+    BASE / "data" / "students.csv",
+    BASE / "students.csv",
+    BASE / "Data" / "students.csv"
+]
+
+CSV = next((p for p in POSSIBLE_PATHS if p.is_file()), None)
+
+
+# CSS
 st.markdown("""
 <style>
-
 @import url('https://fonts.googleapis.com/css2?family=Bungee&family=Space+Grotesk:wght@400;700&display=swap');
 
 .stApp {
     background: radial-gradient(circle at 50% -10%, #2b1b5e, #0d0a1f 60%);
     color: #f2efff;
-}
-
-.stApp p, .stApp label {
-    font-family: 'Space Grotesk', sans-serif;
 }
 
 h1.title {
@@ -85,66 +71,88 @@ h1.title {
         opacity: 0;
     }
 }
-
-@media (prefers-reduced-motion: reduce) {
-    .card {
-        animation: none;
-    }
-}
-
 </style>
 
 <h1 class="title">EEE 3-1 RESULTS 2026</h1>
 """, unsafe_allow_html=True)
 
 
-# VALIDATION FUNCTION
-def validate(df):
+# LOAD DATA
+if CSV is None:
 
-    if list(df.columns) != COLS:
+    st.error("students.csv file not found!")
+
+    st.write("Application location:", str(BASE))
+
+    st.write("Available files:")
+
+    for file in BASE.rglob("*"):
+        if file.is_file():
+            st.write(str(file.relative_to(BASE)))
+
+    st.stop()
+
+
+COLS = ["admission_no", "status", "failed_subjects"]
+
+
+# VALIDATION
+def validate(data):
+
+    if list(data.columns) != COLS:
         return "Columns must be: " + ", ".join(COLS)
 
-    if df.admission_no.duplicated().any():
+    if data.admission_no.duplicated().any():
         return "Duplicate admission numbers found."
 
-    if not df.admission_no.str.fullmatch(r"\d{5}A\d{4}").all():
+    if not data.admission_no.str.fullmatch(r"\d{5}A\d{4}").all():
         return "Invalid admission number found."
 
-    if not df.status.isin(["PASS", "FAIL", "UNKNOWN"]).all():
+    if not data.status.isin(["PASS", "FAIL", "UNKNOWN"]).all():
         return "Status must be PASS, FAIL or UNKNOWN."
 
-    if ((df.status == "FAIL") !=
-            (df.failed_subjects.str.strip() != "")).any():
+    if ((data.status == "FAIL") !=
+            (data.failed_subjects.str.strip() != "")).any():
         return "Only FAIL rows, and every FAIL row, must list failed subjects."
 
     return None
 
 
-# LOAD CSV FILE
+# READ CSV
 try:
-
-    if not CSV.is_file():
-        raise FileNotFoundError(
-            f"CSV file not found: {CSV}. "
-            f"Files in data folder: "
-            f"{list((BASE / 'data').glob('*')) if (BASE / 'data').exists() else 'data folder missing'}"
-        )
 
     df = pd.read_csv(CSV, dtype=str).fillna("")
 
-    problem = validate(df)
+    error = validate(df)
+
+    if error:
+        st.error(error)
+        st.stop()
 
 except Exception as e:
 
-    problem = str(e)
-
-
-if problem:
-    st.error(f"Result data could not be loaded. {problem}")
+    st.error("Unable to read result file.")
+    st.code(str(e))
     st.stop()
 
 
-# RESULT STATISTICS
+# FUNNY MESSAGES
+MSG = {
+    "PASS": [
+        "YOU SURVIVED THE SEMESTER 🗿",
+        "Academic weapon detected 🔥",
+        "No backlogs. Main character energy."
+    ],
+    "FAIL": [
+        "BRO GOT COOKED 💀",
+        "Backlog DLC unlocked.",
+        "Your villain origin story begins here.",
+        "Supplementary arc incoming."
+    ]
+}
+
+
+# STATISTICS
 a, b, c = st.columns(3)
 
 a.metric(
